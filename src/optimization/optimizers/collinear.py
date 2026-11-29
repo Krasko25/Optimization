@@ -1,6 +1,8 @@
 import math
 import torch
-from torch.optim.optimizer import Optimizer
+from torch.optim import Optimizer
+
+from ._wolfe import strong_wolfe
 
 
 class CollinearGradients(Optimizer):
@@ -21,21 +23,26 @@ class CollinearGradients(Optimizer):
         Шаг конечных разностей (по умолчанию 1e-8)
     l_max_cap : int
         Жёсткий потолок на число CG-подитераций (по умолчанию 1000)
+    record_history : bool
+        Сохранять диагностику внешних и внутренних шагов (по умолчанию True)
 
     https://tolstykh.com/docs/%D0%9F%D1%83%D0%B1%D0%BB%D0%B8%D0%BA%D0%B0%D1%86%D0%B8%D0%B8/Collinear%20Gradients%20Method%20for%20Minimizing%20Smooth%20Functions.pdf
     """
 
     def __init__(self, params, lr=1.0, objective_fn=None,
                  c1=1e-8, c2=4.0, delta0=1e-5,
-                 h0=1e-8, l_max_cap=1000):
+                 h0=1e-8, l_max_cap=1000, *, record_history=True):
         if lr < 0.0:
             raise ValueError(f"Шаговый множитель не может быть отрицательным {lr}")
+        if not math.isfinite(h0) or h0 <= 0:
+            raise ValueError("Шаг конечных разностей h0 должен быть положительным и конечным")
         defaults = dict(lr=lr)
 
         # возвращает прокси на родительский класс, чтобы были param_groups, state, zero_grad
         super().__init__(params, defaults)
 
         self.debug_history = []
+        self.record_history = record_history
         self.objective_fn = objective_fn
         self.c1 = c1
         self.c2 = c2
@@ -52,6 +59,12 @@ class CollinearGradients(Optimizer):
         self.f_evals = 0
         self.grad_evals = 0
 
+    def step_from_loss(self, loss, objective_fn):
+        """Использовать готовые loss и .grad. Вернуть loss новой точки, если уже вычислен её градиент."""
+        if self.objective_fn is None:
+            self.objective_fn = objective_fn
+        return self.step(current_loss=loss)
+
     # сплющивание всех параметров в один плоский список
     # нужен так как pytorch работает с группами параметров, а МКГ с одним вектором u
     def _params_list(self):
@@ -63,10 +76,10 @@ class CollinearGradients(Optimizer):
         return result
 
     # Превращение списка тензоров в вектор чисел
-    def _get_flat(self):
+    def _get_flat(self, params):
         result = []
         # проходим по плоскому списку всех тензоров, который вернул _params_list
-        for param in self._params_list():
+        for param in params:
             # .reshape(-1) — вытягиваем тензор любой формы (матрицу, куб) в одномерный вектор
             flat_param = param.data.reshape(-1)
             result.append(flat_param)
@@ -75,9 +88,12 @@ class CollinearGradients(Optimizer):
 
     # раскладывание плоского вектора u обратно по тензорам
     # flat куда попадает аргумент при вызове
-    def _set_flat(self, flat):
+    def _set_flat(self, flat, params):
+        if len(params) == 1:
+            params[0].copy_(flat.view_as(params[0]))
+            return
         offset = 0  # текущая позиция (сдвиг) в плоском векторе
-        for param in self._params_list():
+        for param in params:
             numEl = param.numel()  # сколько элементов в этом конкретном тензоре
 
             # flat[offset : offset + numel] — вырезаем из плоского вектора кусок нужной длины
@@ -88,60 +104,66 @@ class CollinearGradients(Optimizer):
             offset += numEl  # сдвигаем позицию для следующего тензора
 
     # склеивание всех градиентов в один плоский вектор
-    def _get_flat_grad(self):
+    def _get_flat_grad(self, params, grads):
+        if len(grads) == 1 and grads[0] is not None:
+            return grads[0].reshape(-1)
+        # Если список градиентов пустой или ни один параметр не получил градиент,
+        # без градиента МКГ не может сделать шаг, поэтому выбрасываем ошибку
+        if all(g is None for g in grads):
+            raise RuntimeError("Градиенты не найдены — вызовите backward()")
         result = []
-        for param in self._params_list():
+        for param, grad in zip(params, grads):
             # если градиент для этого тензора еще не вычислен ,
-            # то пропускаем его
-            if param.grad is not None:
+            # то оставляем на его месте нули, чтобы сохранить размерность вектора
+            if grad is not None:
                 # param.grad — это тензор градиента той же формы, что и param
                 # .reshape(-1) — вытягиваем его в одномерный вектор
-                flat_grad = param.grad.reshape(-1)
+                flat_grad = grad.reshape(-1)
                 result.append(flat_grad)
-
-        # если список пустой, значит backward() еще не вызывали или ни один параметр не получил градиент
-        # без градиента МКГ не может сделать шаг, поэтому выбрасываем ошибку
-        if not result:
-            raise RuntimeError("Градиенты не найдены — вызовите backward()")
+            else:
+                result.append(torch.zeros_like(param).reshape(-1))
 
         # torch.cat — склеивает все одномерные вектора градиентов в один
         return torch.cat(result)
 
     # вычисление градиента в произвольной точке u_flat
-    def _eval_grad(self, u_flat):
+    def _eval_grad(self, u_flat, params, closure):
         """Вычислить ∇J в u_flat. Считает f_evals и grad_evals."""
 
         # ставим параметры pytorch в нужную точку u_flat
         # внутри _set_flat происходит копирование значений
-        self._set_flat(u_flat)
+        self._set_flat(u_flat, params)
+        loss = self._eval_loss(params, closure)
+        grads = self._loss_grads(loss, params, closure)
 
-        # получаем список тензоров
-        params = self._params_list()
+        # возвращаем градиент в виде плоского вектора
+        return self._get_flat_grad(params, grads)
 
+    def _eval_loss(self, params, closure):
         # включаем режим autograd
         # нужен так как метод step() внутри которого вызывается МКГ обернут в @torch.no_grad(),
         # чтобы не строить граф для математических операций. Но для вычисления градиента
         # функции потерь граф нужен, поэтому мы принудительно его включаем
         with torch.enable_grad():
+            if closure is not None:
+                self.zero_grad(set_to_none=True)
             # вычисляем значение функции потерь
-            if len(params) == 1:
-                loss = self.objective_fn(params[0])
-            else:
-                loss = self.objective_fn(*params)
-
-            # используем torch.autograd.grad, а не loss.backward()
-            # так как история градиента тут не нужна и избавление от записи ускорит метод
-            grads = torch.autograd.grad(loss, params, allow_unused=False)
-
+            loss = self.objective_fn(*params)
         self.f_evals += 1
-        self.grad_evals += 1
+        if closure is not None and any(p.grad is not None for p in params):
+            self.grad_evals += 1  # closure уже выполнил backward()
+        return loss
 
-        # возвращаем градиент в виде плоского вектора
-        flat_parts = [g.reshape(-1) for g in grads]
-        return torch.cat(flat_parts)
+    def _loss_grads(self, loss, params, closure):
+        if closure is not None and any(p.grad is not None for p in params):
+            return tuple(p.grad for p in params)
+        # используем torch.autograd.grad, а не loss.backward()
+        # так как история градиента тут не нужна и избавление от записи ускорит метод
+        self.grad_evals += 1
+        return torch.autograd.grad(loss, params, allow_unused=True)
 
     # вычисление невязки коллинеарности r(u) (формула 6 из статьи)
-    def _residue(self, u_flat, grad_k, grad_k_unit):
+    def _residue(self, u_flat, grad_k, grad_k_unit, params, closure):
         """
         Возвращает (∇J(u), r(u)) — градиент и невязку коллинеарности.
 
@@ -149,7 +171,7 @@ class CollinearGradients(Optimizer):
         относительно точки u, поэтому вычисляется один раз в step(),
         а не на каждом вызове _residue.
         """
-        grad_u = self._eval_grad(u_flat)
+        grad_u = self._eval_grad(u_flat, params, closure)
 
         # .item() здесь всё равно нужен — ниже проверяем на 0 (Python-bool)
         gn_val = grad_u.norm().item()
@@ -179,8 +201,12 @@ class CollinearGradients(Optimizer):
     # ------------------------------------------------------------------
     # отключает построение вычисл графа autograd для операций внутри след. функции
     @torch.no_grad()    # Публичный метод, который вызывается извне (например, из runner.py)
-    def step(self, closure=None):
-        """Это "обертка" над _step_impl, которая решает вопросы совместимости и безопасности"""
+    def step(self, closure=None, *, current_loss=None):
+        """Это "обертка" над _step_impl, которая решает вопросы совместимости и безопасности.
+
+        current_loss и .grad относятся к исходной точке. Если поиск Вольфе
+        вычислил loss и градиент в принятой точке, вернём loss для runner.
+        """
         # защита от отсутствия функции
         if self.objective_fn is None and closure is None:
             raise RuntimeError(
@@ -188,23 +214,36 @@ class CollinearGradients(Optimizer):
                 "или closure (в step)"
             )
         original_fn = self.objective_fn
+        # получаем список тензоров один раз для всех проб внешнего шага
+        params = self._params_list()
+        # берем текущую точку u^k в виде плоского вектора
+        u_k = self._get_flat(params)
+        initial_grads = tuple(p.grad for p in params)
 
         # МКГ внутри _eval_grad ожидает функцию,
         # которая принимает аргументы (*args). closure() обычно аргументов не принимает
         # lambda *args: closure() позволяет игнорировать аргументы и просто вызвать closure
         if closure is not None and original_fn is None:
             self.objective_fn = lambda *args: closure()
+        else:
+            closure = None
 
+        accepted_loss = None
         try:
-            self._step_implementation()  # вся математика МКГ
-
+            accepted_loss = self._step_implementation(u_k, params, closure, current_loss)  # вся математика МКГ
+        except BaseException:
+            self._set_flat(u_k, params)
+            raise
         finally:
+            if closure is not None and accepted_loss is None:
+                for p, grad in zip(params, initial_grads):
+                    p.grad = grad
             # возвращаем objective_fn в исходное состояние.
             self.objective_fn = original_fn
-        return None
+        return accepted_loss
 
 
-    def _step_implementation(self):
+    def _step_implementation(self, u_k, params, closure, current_loss):
         """
         Основная математика МКГ: одна внешняя итерация
         Состоит из двух этапов:
@@ -216,7 +255,12 @@ class CollinearGradients(Optimizer):
 
         outer_iteration = len(self.debug_history) + 1
 
-        grad_k = self._get_flat_grad()
+        grads = tuple(p.grad for p in params)
+        base_loss = current_loss
+        if (closure is not None and current_loss is None) or all(g is None for g in grads):
+            base_loss = self._eval_loss(params, closure)
+            grads = self._loss_grads(base_loss, params, closure)
+        grad_k = self._get_flat_grad(params, grads)
         grad_k_norm = grad_k.norm()
         grad_k_norm_val = grad_k_norm.item()
 
@@ -228,29 +272,26 @@ class CollinearGradients(Optimizer):
         # на каждом вызове _residue
         grad_k_unit = grad_k / grad_k_norm
 
-        # берем текущую точку u^k в виде плоского вектора
-        u_k = self._get_flat()
         n = u_k.numel()
 
         eps = torch.finfo(u_k.dtype).eps
         delta_m = 1e5 * eps * self.delta0
 
         # Адаптация радиуса между внешними итерациями (формула 11)
+        delta_k = self.delta_k
         if self.prev_grad_norm is not None:
             ratio = grad_k_norm_val / self.prev_grad_norm
 
-            self.delta_k = max(
+            delta_k = max(
                 min(self.delta_k * ratio, self.delta0),
                 delta_m
             )
-
-        delta_k = self.delta_k
 
         u_k_l = torch.sign(grad_k).mul_(delta_k / math.sqrt(n)).add_(u_k)
 
         # Начальная невязка
         # _residue возвращает градиент и невязку
-        grad_k_l, r_l = self._residue(u_k_l, grad_k, grad_k_unit)
+        grad_k_l, r_l = self._residue(u_k_l, grad_k, grad_k_unit, params, closure)
 
         # храним квадрат нормы невязки
         # torch.dot быстрее (a * b).sum() — без промежуточного тензора
@@ -262,14 +303,12 @@ class CollinearGradients(Optimizer):
         # Настройка лимитов
 
         # ограничение числа подитераций по формуле: l_max = c2 * ln(n) * |ln(c1)|
-        # max(n, 2) защищает от ln(1) = 0 (при n=1)
-        # max(c1, 1e-15) защищает от ln(0) = -inf (при c1=0)
+        # При n=1 достаточно проверить коллинеарность в первой точке.
+        # При c1=0 используем потолок, чтобы не вычислять ln(0).
         # l_max_cap страховка от экстремальных настроек
-        l_max = min(
-            self.l_max_cap,
-            max(2, round(self.c2 * math.log(max(n, 2))
-                         * abs(math.log(max(self.c1, 1e-15))))),
-        )
+        l_max = self.l_max_cap
+        if self.c1 > 0:
+            l_max = min(l_max, max(1, int(self.c2 * math.log(n) * abs(math.log(self.c1)))))
 
         # порог остановки по точности коллинеарности — константа, не зависит от итерации,
         # поэтому вычисляем один раз до цикла
@@ -285,6 +324,9 @@ class CollinearGradients(Optimizer):
         stop_reason = "Достигнут лимит подитераций l_max"
         inner_iterations = 0
         successful_iterations = 0
+        r_norm = math.sqrt(r_l_norm_sq.item())
+        previous_norm = None
+        probe_length = self.h0
 
         # цикл метода сопряженных градиентов на невязке r(u)
         for l in range(1, l_max + 1):
@@ -293,8 +335,13 @@ class CollinearGradients(Optimizer):
 
             # УСЛОВИЕ ОСТАНОВКИ 1: достигли нужной точности коллинеарности
             # ||r|| <= c1 * sqrt(2)
-            if r_l_norm_sq.sqrt().item() <= c1_sqrt2:
+            if r_norm <= c1_sqrt2:
                 stop_reason = "Достигнута точность коллинеарности"
+                break
+            if l == l_max:
+                break
+            if previous_norm is not None and abs(r_norm - previous_norm) <= self.c1 * r_norm:
+                stop_reason = "Стагнация нормы невязки"
                 break
 
             # УСЛОВИЕ ОСТАНОВКИ 2: вышли за минимальный радиус окрестности
@@ -309,18 +356,27 @@ class CollinearGradients(Optimizer):
                 break
 
             # формула 9
-            h = self.h0 / p_norm_val
-
-            u_pert = u_k_l + h * p_cg
-            _, r_pert = self._residue(u_pert, grad_k, grad_k_unit)
-            Hp = (r_pert - r_l) / h
-
-            # скалярное произведение <p, Hp>
-            pHp = torch.dot(p_cg, Hp)
-
-            # защита от деления на ноль
-            if pHp.abs().item() < 1e-300:
-                continue
+            last_probe = None
+            while True:
+                h = probe_length / p_norm_val
+                u_pert = torch.add(u_k_l, p_cg, alpha=h)
+                if last_probe is None or not torch.equal(u_pert, last_probe):
+                    _, r_pert = self._residue(u_pert, grad_k, grad_k_unit, params, closure)
+                    # скалярное произведение <p, Hp>
+                    pHp = torch.dot(p_cg, r_pert.sub_(r_l)).item() / h
+                    if pHp != 0:
+                        break
+                    last_probe = u_pert
+                # защита от деления на ноль
+                # GetDirection повторяет разность с десятикратным шагом.
+                # Ограничиваем рост h, если невязка постоянна во всей окрестности.
+                max_probe = max(delta_k, 10 * self.h0)
+                if probe_length >= max_probe:
+                    break
+                probe_length = min(10 * probe_length, max_probe)
+            if pHp == 0:
+                stop_reason = "Нулевая кривизна невязки"
+                break
 
             # шаг МКШ (формула 8)
             # τ - длина шага
@@ -328,7 +384,7 @@ class CollinearGradients(Optimizer):
             u_k_l = torch.addcmul(u_k_l, p_cg, tau)
 
             # новая невязка
-            grad_k_l, r_l_new = self._residue(u_k_l, grad_k, grad_k_unit)
+            grad_k_l, r_l_new = self._residue(u_k_l, grad_k, grad_k_unit, params, closure)
             r_l_new_norm_sq = torch.dot(r_l_new, r_l_new)
 
             # сохраняем эту точку как "лучшую"
@@ -337,7 +393,7 @@ class CollinearGradients(Optimizer):
 
             # Обновление направления МКГ (формула Флетчера-Ривса)
             # рестарт каждые n итераций (защита от потери сопряженности из-за шума конечных разностей)
-            if l % n == 0:
+            if (l + 1) % n == 0:
                 p_cg = -r_l_new  # сброс на обычный градиентный спуск
             else:
                 beta_tensor = r_l_new_norm_sq / r_l_norm_sq.clamp_min(1e-300)
@@ -346,22 +402,24 @@ class CollinearGradients(Optimizer):
             r_l = r_l_new  # обновляем невязку
             r_l_norm_sq = r_l_new_norm_sq
 
-            residual_history.append(r_l_norm_sq.sqrt().item())
+            previous_norm, r_norm = r_norm, math.sqrt(r_l_norm_sq.item())
+            if self.record_history:
+                residual_history.append(r_norm)
 
             successful_iterations += 1
 
         # Сохраняем диагностику
-        self.debug_history.append({
+        debug = {
             "outer_iteration": outer_iteration,
             "inner_iterations": inner_iterations,
             "successful_iterations": successful_iterations,
             "f_evals": self.f_evals - debug_start_f,
             "grad_evals": self.grad_evals - debug_start_grad,
-            "residual": r_l_norm_sq.sqrt().item(),
+            "residual": r_norm,
             "stop_reason": stop_reason,
             "l_max": l_max,
             "residual_history": residual_history,
-        })
+        }
 
         # Направление и шаг
 
@@ -369,67 +427,81 @@ class CollinearGradients(Optimizer):
         d_k = u_k_star - u_k
 
         # если точка не сдвинулась (направление нулевое)
-        if d_k.norm().item() < 1e-30:
-            return
+        d_norm = d_k.norm().item()
 
         # Вычисление оптимального шага b_k (формула 5)
-        # b_k = 1 / (1 - <∇J(u^k), d^k> / <∇J(u^k_star), d^k>)
+        # b_k = 1 / (1 - <∇J(u^k_star), d^k> / <∇J(u^k), d^k>)
         # это минимум параболы f(u^k + b*d^k) вдоль направления d_k
         num = torch.dot(grad_k, d_k).item()
-        den = torch.dot(grad_k_star, d_k).item()
+        curvature = torch.dot(grad_k_star - grad_k, d_k).item()
 
         # защита от деления на ноль
-        if abs(den) < 1e-300:
-            return
-        one_minus = 1.0 - num / den
-        if abs(one_minus) < 1e-300:
+        if d_norm < 1e-30 or curvature == 0 or num == 0:
+            self._set_flat(u_k, params)
+            if self.record_history:
+                self.debug_history.append(debug)
             return
 
-        b_k = 1.0 / one_minus
+        b_k = -num / curvature
 
         # внешний множитель шага
         lr = self.param_groups[0]['lr']
-        step_vec = lr * b_k * d_k
-
-        debug_step = {
-            "grad_k_norm": grad_k.norm().item(),
-            "grad_k_star_norm": grad_k_star.norm().item(),
-            "d_k_norm": d_k.norm().item(),
-            "num": num,
-            "den": den,
-            "b_k": b_k,
-            "step_norm": step_vec.norm().item(),
-            "grad_step_dot": torch.dot(grad_k, step_vec).item(),
-        }
+        step_size = lr * b_k
+        grad_step_dot = step_size * num
+        final_size = step_size
+        accepted_loss = None
 
         # ПРОЦЕДУРА GETSTEP (принудительный спуск)
         # проверяем, что мы движемся в сторону УБЫВАНИЯ функции
         # скалярное произведение <-grad_k, step_vec> должно быть положительным (угол < 90 градусов)
-        if torch.dot(grad_k, step_vec).item() >= 0:
+        if grad_step_dot > 0:
             # если мы движемся в гору — переворачиваем направление
-            d_k = -d_k
-            num = torch.dot(grad_k, d_k).item()
-            den = torch.dot(grad_k_star, d_k).item()
-            if abs(den) < 1e-300:
-                return
-            one_minus = 1.0 - num / den
-            if abs(one_minus) < 1e-300:
-                return
-            b_k = 1.0 / one_minus
-            step_vec = lr * b_k * d_k
+            self._set_flat(u_k, params)
+            if base_loss is None:
+                base_loss = self._eval_loss(params, closure)
+            accepted_grads = None
 
-        debug_step["final_step_norm"] = step_vec.norm().item()
-        debug_step["final_grad_step_dot"] = torch.dot(grad_k, step_vec).item()
+            def flat_grad(loss):
+                nonlocal accepted_grads
+                accepted_grads = self._loss_grads(loss, params, closure)
+                return self._get_flat_grad(params, accepted_grads)
 
-        self.debug_history[-1]["outer_step"] = debug_step
+            loss, alpha = strong_wolfe(
+                params, -step_size * d_k, base_loss.item(), -grad_step_dot, 1.0,
+                lambda: self._eval_loss(params, closure), flat_grad,
+                c1=1e-4, c2=0.1, max_line_search=25,
+            )
+            final_size = -step_size * alpha
+            if current_loss is not None:
+                accepted_loss = loss
+                for p, grad in zip(params, accepted_grads):
+                    p.grad = grad
+        else:
+            # обновление параметров
+            # u^{k+1} = u^k + b^k * d^k
+            u_new = torch.add(u_k, d_k, alpha=step_size)
 
-        # обновление параметров
-        # u^{k+1} = u^k + b^k * d^k
-        u_new = u_k + step_vec
+            # раскладываем плоский вектор обратно по pytorch-тензорам
+            self._set_flat(u_new, params)
 
-        # раскладываем плоский вектор обратно по pytorch-тензорам
-        self._set_flat(u_new)
+        if self.record_history:
+            debug["outer_step"] = {
+                "grad_k_norm": grad_k_norm_val,
+                "grad_k_star_norm": grad_k_star.norm().item(),
+                "d_k_norm": d_norm,
+                "num": num,
+                "den": torch.dot(grad_k_star, d_k).item(),
+                "b_k": b_k,
+                "step_norm": abs(step_size) * d_norm,
+                "grad_step_dot": grad_step_dot,
+                "final_step_norm": abs(final_size) * d_norm,
+                "final_grad_step_dot": final_size * num,
+            }
+            debug.update(f_evals=self.f_evals - debug_start_f, grad_evals=self.grad_evals - debug_start_grad)
+            self.debug_history.append(debug)
 
         # Сохраняем норму градиента текущей внешней точки
         # для адаптации delta на следующей внешней итерации
         self.prev_grad_norm = grad_k_norm_val
+        self.delta_k = delta_k
+        return accepted_loss
