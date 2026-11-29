@@ -3,6 +3,8 @@ import torch
 import time
 import numpy as np
 
+from optimization.optimizers.fletcher_reeves import FletcherReeves
+
 
 def run_optimization(optimizer_class, u0_np, loss_fn, u_star_np=None,
                      num_iters=5000, tol_dist=0.05, tol_grad=1e-6,
@@ -32,6 +34,10 @@ def run_optimization(optimizer_class, u0_np, loss_fn, u_star_np=None,
 
     # экземпляр класса оптимизатора
     optimizer = optimizer_class([u], **opt_kwargs)
+    wolfe_search = isinstance(optimizer, FletcherReeves)
+    if wolfe_search and optimizer.objective_fn is None:
+        optimizer.objective_fn = loss_fn
+    accepted_loss = None
     hist = {'f': [], 'dist': [], 'grad_norm': [], 'time': 0.0, 'iters': 0,
             'f_evals': 0, 'grad_evals': 0}
 
@@ -40,27 +46,32 @@ def run_optimization(optimizer_class, u0_np, loss_fn, u_star_np=None,
     start_time = time.perf_counter()
 
     # каждая итерация - шаг оптимизации
-    for i in range(num_iters):
+    for _ in range(num_iters):
 
         # ограничение максимального времени оптимизации
         if max_time is not None and time.perf_counter() - start_time >= max_time:
             break
 
-        #обнуление градиента, чтобы не было суммы предыдущих
-        optimizer.zero_grad()
-        loss = counted_loss_fn(u)
-        loss.backward()
-
-        #счётчик градиента не заворачивается в функцию, так как .backward() - это
-        # не пользовательская функция и для текущих методов этого будет достаточно
-        grad_evals += 1
+        # Поиск Вольфе уже вычислил loss и .grad в принятой точке.
+        if accepted_loss is None:
+            optimizer.zero_grad()
+            loss = counted_loss_fn(u)
+            loss.backward()
+            grad_evals += 1
+        else:
+            loss = accepted_loss
 
         if u.grad is not None:
             grad_norm = torch.norm(u.grad).item()
         else:
             grad_norm = 0.0
 
-        optimizer.step()
+        if wolfe_search:
+            if (u_star is None and grad_norm < tol_grad) or dist0 == 0:
+                break
+            accepted_loss = optimizer.step(current_loss=loss)
+        else:
+            optimizer.step()
 
         with torch.no_grad():
             f_val = loss.item()
@@ -70,13 +81,13 @@ def run_optimization(optimizer_class, u0_np, loss_fn, u_star_np=None,
             if u_star is not None:
                 dist = torch.norm(u - u_star).item()
                 hist['dist'].append(dist)
-                if (dist / dist0) < tol_dist:
+                if dist == 0 or dist < tol_dist * dist0:
                     break
             elif grad_norm < tol_grad:
                 break
 
     hist['time'] = time.perf_counter() - start_time
-    hist['iters'] = i + 1 if 'i' in locals() else 0
+    hist['iters'] = len(hist['f'])
 
     # Счётчики runner'а + внутренние счётчики оптимизатора
     # getattr с 0 — чтобы работало и для Adam/Nesterov, у которых нет этих атрибутов

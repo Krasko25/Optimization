@@ -21,6 +21,8 @@ class CollinearGradients(Optimizer):
         Шаг конечных разностей (по умолчанию 1e-8)
     l_max_cap : int
         Жёсткий потолок на число CG-подитераций (по умолчанию 1000)
+
+    https://tolstykh.com/docs/%D0%9F%D1%83%D0%B1%D0%BB%D0%B8%D0%BA%D0%B0%D1%86%D0%B8%D0%B8/Collinear%20Gradients%20Method%20for%20Minimizing%20Smooth%20Functions.pdf
     """
 
     def __init__(self, params, lr=1.0, objective_fn=None,
