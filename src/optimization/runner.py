@@ -3,8 +3,6 @@ import torch
 import time
 import numpy as np
 
-from optimization.optimizers.fletcher_reeves import FletcherReeves
-
 
 def run_optimization(optimizer_class, u0_np, loss_fn, u_star_np=None,
                      num_iters=5000, tol_dist=0.05, tol_grad=1e-6,
@@ -34,9 +32,7 @@ def run_optimization(optimizer_class, u0_np, loss_fn, u_star_np=None,
 
     # экземпляр класса оптимизатора
     optimizer = optimizer_class([u], **opt_kwargs)
-    wolfe_search = isinstance(optimizer, FletcherReeves)
-    if wolfe_search and optimizer.objective_fn is None:
-        optimizer.objective_fn = loss_fn
+    step_from_loss = getattr(optimizer, "step_from_loss", None)
     accepted_loss = None
     hist = {'f': [], 'dist': [], 'grad_norm': [], 'time': 0.0, 'iters': 0,
             'f_evals': 0, 'grad_evals': 0}
@@ -52,7 +48,7 @@ def run_optimization(optimizer_class, u0_np, loss_fn, u_star_np=None,
         if max_time is not None and time.perf_counter() - start_time >= max_time:
             break
 
-        # Поиск Вольфе уже вычислил loss и .grad в принятой точке.
+        # Если оптимизатор вернул loss новой точки, её градиент уже записан в u.grad.
         if accepted_loss is None:
             optimizer.zero_grad()
             loss = counted_loss_fn(u)
@@ -66,10 +62,10 @@ def run_optimization(optimizer_class, u0_np, loss_fn, u_star_np=None,
         else:
             grad_norm = 0.0
 
-        if wolfe_search:
+        if step_from_loss is not None:
             if (u_star is None and grad_norm < tol_grad) or dist0 == 0:
                 break
-            accepted_loss = optimizer.step(current_loss=loss)
+            accepted_loss = step_from_loss(loss, loss_fn)
         else:
             optimizer.step()
 
