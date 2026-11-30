@@ -1,6 +1,8 @@
 import json
 import sys
 from itertools import product
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from time import monotonic
 
 import numpy as np
@@ -17,33 +19,34 @@ KAPPA_VALUES = (50, 10)
 SEED_U0 = 3
 R = 5.0
 TOL_DIST = 0.05
-MAX_TIME_PER_TASK = 3.1  # секунды на одну задачу с одной начальной точкой
+MAX_TIME_PER_TASK = 2  # секунды на одну задачу с одной начальной точкой
 PROGRESS_INTERVAL = 10.0  # секунды между сообщениями внутри задачи
+RESULTS_DIR = Path(__file__).resolve().parent / "results"
 
 # Для Adam каждая пара betas сочетается с каждым lr.
 METHODS = {
     "Adam": (torch.optim.Adam, 3000, {
-        "lr": (0.001, 0.003, 0.006, 0.01, 0.02, 0.04, 0.07, 0.1),
-        "betas": tuple(product((0.5, 0.7, 0.8, 0.9, 0.95, 0.99), (0.8, 0.9, 0.95, 0.999, 0.9999))),
+        "lr": (0.001, 0.005, 0.01, 0.05, 0.1),
+        "betas": tuple(product((0.6, 0.7, 0.75, 0.8, 0.9, 0.99), (0.8, 0.9, 0.999, 0.9999))),
     }),
     "Метод Нестерова": (torch.optim.SGD, 3000, {
-        "lr": (0.001, 0.003, 0.005, 0.008, 0.01, 0.015, 0.02, 0.03, 0.05, 0.08, 0.1, 0.2, 0.05),
-        "momentum": (0.4, 0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95, 0.99, 0.999),
+        "lr": (0.001, 0.005, 0.008, 0.01, 0.015, 0.05, 0.08, 0.1, 0.2, 0.05),
+        "momentum": (0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95, 0.99, 0.999),
         "nesterov": (True,),
     }),
     "Метод коллинеарных градиентов": (CollinearGradients, 50, {
-        "c1": (1e-4, 1e-5, 1e-6, 1e-7, 1e-8, 8e-9, 1e-9, 1e-10, 1e-11, 1e-12),
-        "c2": (1.0, 2.0, 4.0, 8.0),
+        "c1": (1e-5, 1e-6, 1e-7, 1e-8, 5e-9, 8e-9, 1e-9, 5e-9, 1e-10, 1e-11),
+        "c2": (1.0, 2.0, 4.0),
         "lr": (1.0,),
-        "delta0": (1e-5, 1e-4),
-        "h0": (1e-8, 1e-7),
+        "delta0": (1e-5, 1e-3, 1e-7),
+        "h0": (1e-8,),
         "record_history": (False,),
     }),
     "Метод сопряженных градиентов": (FletcherReeves, 3000, {
-        "lr": (0.01, 0.02, 0.05, 0.1, 0.3, 1.0),
-        "c1": (8e-9, 1e-6, 1e-4, 1e-3),
-        "c2": (0.01, 0.05, 0.1, 0.25, 0.4),
-        "max_line_search": (25,),
+        "lr": (0.01, 0.05, 0.1, 0.5),
+        "c1": (1e-6, 1e-5, 1e-3),
+        "c2": (0.01, 0.05, 0.1),
+        "max_line_search": (25, 10, 50),
     }),
 }
 
@@ -59,10 +62,21 @@ def iter_tasks(n_values, kappa_values):
 
 
 def choose_hyperparameters(n_values=N_VALUES, kappa_values=KAPPA_VALUES, max_time_per_task=MAX_TIME_PER_TASK):
-    """Вернуть лучшие настройки каждого метода или None, если все комбинации выбыли."""
+    """Сохранить лидеров по задачам в JSONL и вернуть лучшие настройки по сумме времени."""
     n_values, kappa_values = tuple(n_values), tuple(kappa_values)
     if not n_values or not kappa_values:
         raise ValueError("Для подбора нужна хотя бы одна задача")
+
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(
+        mode="w", encoding="utf-8", buffering=1, dir=RESULTS_DIR,
+        prefix="hyperparameter_task_winners_", suffix=".jsonl", delete=False,
+    ) as results_file:
+        print(f"Лидеры по задачам сохраняются в {results_file.name}", file=sys.stderr, flush=True)
+        return _search(n_values, kappa_values, max_time_per_task, results_file)
+
+
+def _search(n_values, kappa_values, max_time_per_task, results_file):
     totals = {
         name: dict.fromkeys(product(*grid.values()), 0.0)
         for name, (_, _, grid) in METHODS.items()
@@ -80,6 +94,7 @@ def choose_hyperparameters(n_values=N_VALUES, kappa_values=KAPPA_VALUES, max_tim
             if not active:
                 continue
             candidates = list(active)
+            task_winner = None
             next_update = monotonic() + PROGRESS_INTERVAL
             for checked, values in enumerate(candidates, start=1):
                 params = dict(zip(grid, values))
@@ -93,17 +108,31 @@ def choose_hyperparameters(n_values=N_VALUES, kappa_values=KAPPA_VALUES, max_tim
                         raise
                     del active[values]
                 else:
+                    elapsed = hist["time"]
                     solved = bool(hist["dist"]) and hist["dist"][-1] < target_dist
-                    if hist["time"] >= max_time_per_task or not solved:
-                        del active[values]
+                    if solved and elapsed < max_time_per_task:
+                        active[values] += elapsed
+                        if task_winner is None or elapsed < task_winner["time"]:
+                            task_winner = {
+                                "method": name,
+                                "n": n,
+                                "kappa": kappa,
+                                "seed_u0": seed,
+                                "params": params,
+                                "time": elapsed,
+                                "total_evals": hist["f_evals"] + hist["grad_evals"],
+                            }
                     else:
-                        active[values] += hist["time"]
+                        del active[values]
 
                 now = monotonic()
                 if now >= next_update and checked < len(candidates):
                     print(f"  {name} — проверено {checked}/{len(candidates)} на этой задаче",
                           file=sys.stderr, flush=True)
                     next_update = now + PROGRESS_INTERVAL
+
+            if task_winner is not None:
+                results_file.write(json.dumps(task_winner, ensure_ascii=False, allow_nan=False) + "\n")
 
             summary = f"  {name} — осталось {len(active)}/{grid_sizes[name]}"
             if active:

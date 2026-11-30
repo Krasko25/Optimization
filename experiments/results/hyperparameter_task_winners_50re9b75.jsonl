@@ -1,0 +1,40 @@
+{"method": "Adam", "n": 1000, "kappa": 50, "seed_u0": 3, "params": {"lr": 0.1, "betas": [0.6, 0.999]}, "time": 0.007381799980066717, "total_evals": 30}
+{"method": "Метод Нестерова", "n": 1000, "kappa": 50, "seed_u0": 3, "params": {"lr": 0.015, "momentum": 0.8, "nesterov": true}, "time": 0.007143700000597164, "total_evals": 28}
+{"method": "Метод коллинеарных градиентов", "n": 1000, "kappa": 50, "seed_u0": 3, "params": {"c1": 1e-08, "c2": 4.0, "lr": 1.0, "delta0": 1e-05, "h0": 1e-08, "record_history": false}, "time": 0.007980499998666346, "total_evals": 40}
+{"method": "Метод сопряженных градиентов", "n": 1000, "kappa": 50, "seed_u0": 3, "params": {"lr": 0.5, "c1": 1e-05, "c2": 0.1, "max_line_search": 10}, "time": 0.007025300001259893, "total_evals": 33}
+{"method": "Adam", "n": 1000, "kappa": 10, "seed_u0": 3, "params": {"lr": 0.1, "betas": [0.6, 0.999]}, "time": 0.00618570001097396, "total_evals": 24}
+{"method": "Метод Нестерова", "n": 1000, "kappa": 10, "seed_u0": 3, "params": {"lr": 0.015, "momentum": 0.8, "nesterov": true}, "time": 0.00988669999060221, "total_evals": 40}
+{"method": "Метод коллинеарных градиентов", "n": 1000, "kappa": 10, "seed_u0": 3, "params": {"c1": 1e-06, "c2": 1.0, "lr": 1.0, "delta0": 0.001, "h0": 1e-08, "record_history": false}, "time": 0.005863500002305955, "total_evals": 28}
+{"method": "Метод сопряженных градиентов", "n": 1000, "kappa": 10, "seed_u0": 3, "params": {"lr": 0.5, "c1": 1e-05, "c2": 0.05, "max_line_search": 50}, "time": 0.004634600016288459, "total_evals": 22}
+{"method": "Adam", "n": 4000, "kappa": 50, "seed_u0": 3, "params": {"lr": 0.1, "betas": [0.6, 0.9999]}, "time": 0.11542290000943467, "total_evals": 28}
+{"method": "Метод Нестерова", "n": 4000, "kappa": 50, "seed_u0": 3, "params": {"lr": 0.015, "momentum": 0.8, "nesterov": true}, "time": 0.10629920000792481, "total_evals": 28}
+{"method": "Метод коллинеарных градиентов", "n": 4000, "kappa": 50, "seed_u0": 3, "params": {"c1": 1e-10, "c2": 2.0, "lr": 1.0, "delta0": 1e-07, "h0": 1e-08, "record_history": false}, "time": 0.15030239999759942, "total_evals": 40}
+{"method": "Метод сопряженных градиентов", "n": 4000, "kappa": 50, "seed_u0": 3, "params": {"lr": 0.1, "c1": 1e-05, "c2": 0.1, "max_line_search": 10}, "time": 0.12498739999136887, "total_evals": 33}
+{"method": "Adam", "n": 4000, "kappa": 10, "seed_u0": 3, "params": {"lr": 0.05, "betas": [0.6, 0.9999]}, "time": 0.10030200000619516, "total_evals": 24}
+{"method": "Метод Нестерова", "n": 4000, "kappa": 10, "seed_u0": 3, "params": {"lr": 0.015, "momentum": 0.8, "nesterov": true}, "time": 0.15363129999605007, "total_evals": 40}
+{"method": "Метод коллинеарных градиентов", "n": 4000, "kappa": 10, "seed_u0": 3, "params": {"c1": 1e-08, "c2": 1.0, "lr": 1.0, "delta0": 1e-05, "h0": 1e-08, "record_history": false}, "time": 0.10305530001642182, "total_evals": 28}
+{"method": "Метод сопряженных градиентов", "n": 4000, "kappa": 10, "seed_u0": 3, "params": {"lr": 0.5, "c1": 1e-05, "c2": 0.1, "max_line_search": 50}, "time": 0.08076330000767484, "total_evals": 22}
+{"method": "Adam", "n": 6000, "kappa": 50, "seed_u0": 3, "params": {"lr": 0.05, "betas": [0.6, 0.999]}, "time": 0.2530677999893669, "total_evals": 28}
+{"method": "Метод Нестерова", "n": 6000, "kappa": 50, "seed_u0": 3, "params": {"lr": 0.015, "momentum": 0.8, "nesterov": true}, "time": 0.25868530001025647, "total_evals": 26}
+{"method": "Метод коллинеарных градиентов", "n": 6000, "kappa": 50, "seed_u0": 3, "params": {"c1": 1e-06, "c2": 4.0, "lr": 1.0, "delta0": 0.001, "h0": 1e-08, "record_history": false}, "time": 0.36657199999899603, "total_evals": 40}
+{"method": "Метод сопряженных градиентов", "n": 6000, "kappa": 50, "seed_u0": 3, "params": {"lr": 0.5, "c1": 0.001, "c2": 0.1, "max_line_search": 50}, "time": 0.2745201999787241, "total_evals": 30}
+{"method": "Adam", "n": 6000, "kappa": 10, "seed_u0": 3, "params": {"lr": 0.05, "betas": [0.6, 0.9999]}, "time": 0.2219413999991957, "total_evals": 24}
+{"method": "Метод Нестерова", "n": 6000, "kappa": 10, "seed_u0": 3, "params": {"lr": 0.015, "momentum": 0.8, "nesterov": true}, "time": 0.36457760000484996, "total_evals": 40}
+{"method": "Метод коллинеарных градиентов", "n": 6000, "kappa": 10, "seed_u0": 3, "params": {"c1": 1e-06, "c2": 2.0, "lr": 1.0, "delta0": 0.001, "h0": 1e-08, "record_history": false}, "time": 0.25464140000985935, "total_evals": 28}
+{"method": "Метод сопряженных градиентов", "n": 6000, "kappa": 10, "seed_u0": 3, "params": {"lr": 0.5, "c1": 0.001, "c2": 0.1, "max_line_search": 10}, "time": 0.19971079999231733, "total_evals": 22}
+{"method": "Adam", "n": 8000, "kappa": 50, "seed_u0": 3, "params": {"lr": 0.05, "betas": [0.6, 0.9999]}, "time": 0.5054063000134192, "total_evals": 30}
+{"method": "Метод Нестерова", "n": 8000, "kappa": 50, "seed_u0": 3, "params": {"lr": 0.015, "momentum": 0.8, "nesterov": true}, "time": 0.47716430001310073, "total_evals": 28}
+{"method": "Метод коллинеарных градиентов", "n": 8000, "kappa": 50, "seed_u0": 3, "params": {"c1": 1e-08, "c2": 2.0, "lr": 1.0, "delta0": 1e-05, "h0": 1e-08, "record_history": false}, "time": 0.6825630000093952, "total_evals": 40}
+{"method": "Метод сопряженных градиентов", "n": 8000, "kappa": 50, "seed_u0": 3, "params": {"lr": 0.5, "c1": 0.001, "c2": 0.1, "max_line_search": 10}, "time": 0.5600397000089288, "total_evals": 33}
+{"method": "Adam", "n": 8000, "kappa": 10, "seed_u0": 3, "params": {"lr": 0.05, "betas": [0.6, 0.9999]}, "time": 0.4092749000119511, "total_evals": 24}
+{"method": "Метод Нестерова", "n": 8000, "kappa": 10, "seed_u0": 3, "params": {"lr": 0.015, "momentum": 0.8, "nesterov": true}, "time": 0.666856399999233, "total_evals": 40}
+{"method": "Метод коллинеарных градиентов", "n": 8000, "kappa": 10, "seed_u0": 3, "params": {"c1": 1e-10, "c2": 2.0, "lr": 1.0, "delta0": 1e-07, "h0": 1e-08, "record_history": false}, "time": 0.46521819999907166, "total_evals": 28}
+{"method": "Метод сопряженных градиентов", "n": 8000, "kappa": 10, "seed_u0": 3, "params": {"lr": 0.5, "c1": 0.001, "c2": 0.05, "max_line_search": 25}, "time": 0.36192160000791773, "total_evals": 22}
+{"method": "Adam", "n": 10000, "kappa": 50, "seed_u0": 3, "params": {"lr": 0.05, "betas": [0.6, 0.9999]}, "time": 0.8059827999968547, "total_evals": 30}
+{"method": "Метод Нестерова", "n": 10000, "kappa": 50, "seed_u0": 3, "params": {"lr": 0.015, "momentum": 0.8, "nesterov": true}, "time": 0.7466415999806486, "total_evals": 28}
+{"method": "Метод коллинеарных градиентов", "n": 10000, "kappa": 50, "seed_u0": 3, "params": {"c1": 1e-08, "c2": 1.0, "lr": 1.0, "delta0": 1e-05, "h0": 1e-08, "record_history": false}, "time": 1.0701001999841537, "total_evals": 40}
+{"method": "Метод сопряженных градиентов", "n": 10000, "kappa": 50, "seed_u0": 3, "params": {"lr": 0.5, "c1": 1e-06, "c2": 0.1, "max_line_search": 25}, "time": 0.7869680000003427, "total_evals": 30}
+{"method": "Adam", "n": 10000, "kappa": 10, "seed_u0": 3, "params": {"lr": 0.05, "betas": [0.6, 0.999]}, "time": 0.6876379000023007, "total_evals": 26}
+{"method": "Метод Нестерова", "n": 10000, "kappa": 10, "seed_u0": 3, "params": {"lr": 0.015, "momentum": 0.8, "nesterov": true}, "time": 1.0789077999943402, "total_evals": 40}
+{"method": "Метод коллинеарных градиентов", "n": 10000, "kappa": 10, "seed_u0": 3, "params": {"c1": 1e-10, "c2": 2.0, "lr": 1.0, "delta0": 1e-07, "h0": 1e-08, "record_history": false}, "time": 0.7292164000100456, "total_evals": 28}
+{"method": "Метод сопряженных градиентов", "n": 10000, "kappa": 10, "seed_u0": 3, "params": {"lr": 0.5, "c1": 0.001, "c2": 0.1, "max_line_search": 50}, "time": 0.5714063000050373, "total_evals": 22}
