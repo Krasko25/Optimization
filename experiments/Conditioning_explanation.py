@@ -4,6 +4,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib import font_manager
 
 A = np.array([[5.5, -4.5],
               [-4.5, 5.5]])
@@ -20,7 +21,15 @@ def f(u):
     return 0.5 * np.einsum("...i,ij,...j->...", u, A, u)
 
 
+@plt.rc_context({
+    "mathtext.fontset": "custom",
+    "mathtext.default": "it",
+    "mathtext.rm": "Cambria Math",
+    "mathtext.it": "Cambria Math",
+    "mathtext.fallback": None,
+})
 def main():
+    font_manager.findfont("Cambria Math", fallback_to_default=False)
     theta = np.linspace(0, 2 * np.pi, 241)
     # В каждом направлении находим расстояние от минимума до линии уровня.
     directions = np.column_stack((np.cos(theta), np.sin(theta)))
@@ -35,8 +44,9 @@ def main():
     descent = fig.add_subplot(grid[0, 1])
     left_column = rf"\genfrac{{}}{{}}{{0}}{{}}{{{A[0, 0]:g}}}{{{A[1, 0]:g}}}"
     right_column = rf"\genfrac{{}}{{}}{{0}}{{}}{{{A[0, 1]:g}}}{{{A[1, 1]:g}}}"
-    fig.suptitle(rf"$f(u)=\frac{{1}}{{2}}u^\top A u,\qquad "
-                 rf"A=\left({left_column}\quad{right_column}\right)$",
+    # Cambria Math хранит курсивные математические буквы в отдельных символах Unicode.
+    fig.suptitle(rf"$𝑓(𝑢)=\frac{{1}}{{2}}𝑢^{{𝑇}} 𝐴 𝑢,\qquad "
+                 rf"𝐴=\left({left_column}\quad{right_column}\right)$",
                  fontsize=21)
 
     # Строим чашу до высоты 2 * LEVEL и пересекаем её плоскостью.
@@ -56,13 +66,13 @@ def main():
     bowl.plot(ellipse_x, ellipse_y, np.full_like(theta, LEVEL),
               color=CUT_COLOR, linewidth=2.7, zorder=4)
     bowl.scatter(0, 0, 0, color="0.2", s=22, zorder=5)
-    bowl.text(0.35, -0.15, 0, r"$u^{*}$", ha="left", va="top",
+    bowl.text(0.35, -0.15, 0, r"$𝑢^{*}$", ha="left", va="top",
               fontsize=POINT_LABEL_SIZE, zorder=6)
     bowl.set_zlim(0, 2 * LEVEL)
     bowl.grid(True)
     u2_ticks = [-2, 0, 2]
     bowl.set_yticks(u2_ticks, labels=["", "", ""])
-    bowl.set_xlabel(r"$u^{1}$", fontsize=AXIS_LABEL_SIZE, labelpad=10)
+    bowl.set_xlabel(r"$𝑢^{1}$", fontsize=AXIS_LABEL_SIZE, labelpad=10)
     bowl.xaxis.set_rotate_label(False)
     bowl.set_box_aspect((1.6, 0.85, 1.25), zoom=1.18)
     bowl.view_init(elev=24, azim=-81)
@@ -72,11 +82,11 @@ def main():
                               xycoords=tick.tick1line, xytext=(13, 0),
                               textcoords="offset points", ha="center", va="center")
         label.set_in_layout(False)
-    u2_label = bowl.annotate(r"$u^{2}$", xy=(0.5, 0.5), xycoords=bowl.yaxis.line,
+    u2_label = bowl.annotate(r"$𝑢^{2}$", xy=(0.5, 0.5), xycoords=bowl.yaxis.line,
                              xytext=(29, 0), textcoords="offset points", ha="left",
                              va="center", fontsize=AXIS_LABEL_SIZE)
     u2_label.set_in_layout(False)
-    bowl.annotate(r"$f(u)$", xy=(0.5, 1), xycoords=bowl.zaxis.line,
+    bowl.annotate(r"$𝑓(𝑢)$", xy=(0.5, 1), xycoords=bowl.zaxis.line,
                   xytext=(0, 10), textcoords="offset points", ha="center",
                   va="bottom", fontsize=AXIS_LABEL_SIZE)
 
@@ -84,8 +94,8 @@ def main():
     outer_scale = np.sqrt(max(contour_levels) / LEVEL)
     x_limit, y_limit = 1.08 * outer_scale * np.array([a, b])
     descent.set(xlim=(-x_limit, x_limit), ylim=(-y_limit, y_limit), aspect="equal")
-    descent.set_xlabel(r"$u^{1}$", fontsize=AXIS_LABEL_SIZE)
-    descent.set_ylabel(r"$u^{2}$", fontsize=AXIS_LABEL_SIZE, rotation=0,
+    descent.set_xlabel(r"$𝑢^{1}$", fontsize=AXIS_LABEL_SIZE)
+    descent.set_ylabel(r"$𝑢^{2}$", fontsize=AXIS_LABEL_SIZE, rotation=0,
                        ha="right", va="center", labelpad=10)
     descent.axhline(0, color="0.76", linewidth=0.8, zorder=0)
     descent.axvline(0, color="0.76", linewidth=0.8, zorder=0)
@@ -103,9 +113,9 @@ def main():
     descent.plot(*path.T, "-o", color=DESCENT_COLOR, linewidth=1.6, markersize=4)
     descent.plot(0, 0, "o", color="0.2", markersize=4)
     label_background = dict(facecolor="white", edgecolor="none", pad=1.5)
-    descent.annotate(r"$u^{*}$", (0, 0), xytext=(-6, -3), textcoords="offset points",
+    descent.annotate(r"$𝑢^{*}$", (0, 0), xytext=(-6, -3), textcoords="offset points",
                      ha="right", va="center", fontsize=POINT_LABEL_SIZE, bbox=label_background)
-    descent.annotate(r"$u_{0}$", path[0], xytext=(0, -8), textcoords="offset points",
+    descent.annotate(r"$𝑢_{0}$", path[0], xytext=(0, -8), textcoords="offset points",
                      ha="right", va="top", fontsize=POINT_LABEL_SIZE, bbox=label_background)
 
     captions = (f"а) Горизонтальный срез на высоте {LEVEL}", "б) Градиентный спуск")
@@ -113,7 +123,7 @@ def main():
         caption_ax = fig.add_subplot(grid[1, column])
         caption_ax.set_axis_off()
         caption_ax.text(0.5, 0.35, caption, transform=caption_ax.transAxes,
-                        ha="center", va="baseline", fontsize=13)
+                        ha="center", va="baseline", fontsize=13, fontfamily="Times New Roman")
 
     output = Path(__file__).resolve().parent / "results" / "conditioning_explanation.png"
     output.parent.mkdir(exist_ok=True)
