@@ -30,7 +30,7 @@ def main():
     a, b = np.max(np.abs(ellipse), axis=0)
 
     fig = plt.figure(figsize=(11.8, 5.8), layout="constrained")
-    grid = fig.add_gridspec(1, 2, width_ratios=(1.1, 1), wspace=0.02)
+    grid = fig.add_gridspec(2, 2, height_ratios=(1, 0.06), wspace=0.02, hspace=0.02)
     bowl = fig.add_subplot(grid[0, 0], projection="3d", computed_zorder=False)
     descent = fig.add_subplot(grid[0, 1])
     left_column = rf"\genfrac{{}}{{}}{{0}}{{}}{{{A[0, 0]:g}}}{{{A[1, 0]:g}}}"
@@ -64,7 +64,7 @@ def main():
     bowl.set_yticks(u2_ticks, labels=["", "", ""])
     bowl.set_xlabel(r"$u^{1}$", fontsize=AXIS_LABEL_SIZE, labelpad=10)
     bowl.xaxis.set_rotate_label(False)
-    bowl.set_box_aspect((1.6, 0.85, 1.05))
+    bowl.set_box_aspect((1.6, 0.85, 1.25), zoom=1.18)
     bowl.view_init(elev=24, azim=-81)
     # Выравниваем подписи по делениям после проекции оси на плоскость рисунка.
     for value, tick in zip(u2_ticks, bowl.yaxis.get_major_ticks()):
@@ -79,7 +79,6 @@ def main():
     bowl.annotate(r"$f(u)$", xy=(0.5, 1), xycoords=bowl.zaxis.line,
                   xytext=(0, 10), textcoords="offset points", ha="center",
                   va="bottom", fontsize=AXIS_LABEL_SIZE)
-    bowl.set_title(f"а) Горизонтальный срез на высоте {LEVEL}", fontsize=13, y=0.985, pad=0)
 
     contour_levels = [0.5, 1, 2, 3.5, LEVEL, 7, 9]
     outer_scale = np.sqrt(max(contour_levels) / LEVEL)
@@ -108,7 +107,13 @@ def main():
                      ha="right", va="center", fontsize=POINT_LABEL_SIZE, bbox=label_background)
     descent.annotate(r"$u_{0}$", path[0], xytext=(0, -8), textcoords="offset points",
                      ha="right", va="top", fontsize=POINT_LABEL_SIZE, bbox=label_background)
-    descent.set_title("б) Градиентный спуск", fontsize=13, pad=10)
+
+    captions = (f"а) Горизонтальный срез на высоте {LEVEL}", "б) Градиентный спуск")
+    for column, caption in enumerate(captions):
+        caption_ax = fig.add_subplot(grid[1, column])
+        caption_ax.set_axis_off()
+        caption_ax.text(0.5, 0.35, caption, transform=caption_ax.transAxes,
+                        ha="center", va="baseline", fontsize=13)
 
     output = Path(__file__).resolve().parent / "results" / "conditioning_explanation.png"
     output.parent.mkdir(exist_ok=True)
