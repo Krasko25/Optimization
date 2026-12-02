@@ -11,7 +11,7 @@ A = np.array([[5.5, -4.5],
 LEVEL = 5
 STEP = 0.18
 STEPS = 8
-AXIS_LABEL_SIZE = 17
+AXIS_LABEL_SIZE = 22
 POINT_LABEL_SIZE = 17
 CUT_COLOR = "#00796b"
 DESCENT_COLOR = "C0"
@@ -47,7 +47,7 @@ def main():
     # Cambria Math хранит курсивные математические буквы в отдельных символах Unicode.
     fig.suptitle(rf"$𝑓(𝑢)=\frac{{1}}{{2}}𝑢^{{𝑇}} 𝐴 𝑢,\qquad "
                  rf"𝐴=\left({left_column}\quad{right_column}\right)$",
-                 fontsize=21)
+                 fontsize=27)
 
     # Строим чашу до высоты 2 * LEVEL и пересекаем её плоскостью.
     scale = np.linspace(0, np.sqrt(2), 55)[:, None]
@@ -123,7 +123,7 @@ def main():
         caption_ax = fig.add_subplot(grid[1, column])
         caption_ax.set_axis_off()
         caption_ax.text(0.5, 0.35, caption, transform=caption_ax.transAxes,
-                        ha="center", va="baseline", fontsize=13, fontfamily="Times New Roman")
+                        ha="center", va="baseline", fontsize=18, fontfamily="Times New Roman")
 
     output = Path(__file__).resolve().parent / "results" / "conditioning_explanation.png"
     output.parent.mkdir(exist_ok=True)
