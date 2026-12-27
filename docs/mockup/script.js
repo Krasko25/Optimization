@@ -407,32 +407,168 @@ function chart(m,a,x,y){
  }
  return svg+'</svg><p>'+legend+'</p>'
 }
+// Геометрия: одна строка массива соответствует узлу, последняя ось меняется быстрее.
+const gridLimit=1_000_000
+let gridResult
+const gridId=()=>libraryIds[+val('gf')]
+const axisLabel=(i,id=gridId())=>variable(id)?'x'+String(i+1).replace(/\d/g,d=>'₀₁₂₃₄₅₆₇₈₉'[d]):['x','y'][i]
+const gridFmt=x=>Number(x.toPrecision(10)).toString().replace('.',',')
+function gridFormula(id){
+ const sum='<span class="sigma"><sup>n</sup>∑<sub>i = 1</sub></span>'
+ return formulas[id].replace('Σ',sum).replace('10^(6(i−1)/(n−1))','10<sup>6(i−1)/(n−1)</sup>')
+}
 function geometry(){
- main.innerHTML=title('Анализ геометрии','Равномерная сетка с включёнными границами. Пробный расчёт доступен для двумерных версий функций библиотеки.')+'<div class="panel">'+select('Функция','gf',libraryIds.map(i=>funcs[i]))+'<div class="fields">'+field('Нижняя граница','min',-5)+field('Верхняя граница','max',5)+field('Узлов на ось','nodes',101)+'</div><details><summary>Настроить каждую переменную</summary><div id="per"></div></details><div id="estimate" class="note"></div></div><div id="answer"></div>'
- foot.innerHTML='<small>Значения функции вычисляются в браузере</small>'+gap+btn('Рассчитать','calculate()','primary')
- function sync(){$('#per').innerHTML=[0,1].map(i=>'<div class="fields">'+field('x'+(i+1)+' · от','a'+i,val('min'))+field('до','b'+i,val('max'))+field('Узлов','n'+i,val('nodes'))+'</div>').join('');$('#per').oninput=estimate;estimate()}
- for(let k of ['min','max','nodes'])$('#'+k).oninput=sync
- $('#gf').value='2';$('#gf').onchange=estimate;sync()
+ gridResult=null
+ main.innerHTML=title('Анализ геометрии','Вычисление значений функции на равномерной сетке.')+
+ '<section class="panel geometry"><div class="geoTop"><div>'+select('Целевая функция','gf',libraryIds.map(i=>funcs[i]+(variable(i)?'':' (n = 2)')))+
+ field('Размерность','nd',2)+'<small id="dimNote"></small></div><div class="mathBox"><small>Формула функции</small><div id="gridFormula"></div></div></div>'+
+ '<h2>Границы по каждой переменной</h2><p>Общие значения применяются ко всем осям. Обе границы входят в сетку.</p>'+
+ '<div class="fields">'+field('Нижняя граница','min',-5)+field('Верхняя граница','max',5)+field('Число узлов на каждой оси','nodes',101)+'</div>'+
+ '<details id="axisDetails"><summary>Задать границы и число узлов отдельно для каждой переменной</summary><div id="per"></div></details>'+
+ '<div id="estimate" class="note" aria-live="polite"></div></section><div id="answer"></div>'
+ foot.innerHTML='<small>Равномерная сетка · до 1 000 000 узлов</small>'+gap+btn('Рассчитать','calculate()','primary')
+ $('#gf').value='2'
+ const nd=$('#nd')
+ nd.min=2;nd.max=12;nd.step=1
+ $('#nodes').min=3;$('#nodes').step=1
+ function syncAxes(){
+  const n=+nd.value
+  const old=Array.from($('#per').children,r=>Array.from(r.querySelectorAll('input'),el=>el.value))
+  if(nd.value && nd.checkValidity()){
+   $('#per').innerHTML=Array.from({length:n},(_,i)=>'<div class="axisRow"><b>'+axisLabel(i)+'</b>'+['a','b','n'].map((k,j)=>field(['Нижняя граница','Верхняя граница','Узлов'][j],k+i,old[i]?.[j]??val(['min','max','nodes'][j]))).join('')+'</div>').join('')
+  }
+  estimate()
+ }
+ $('#gf').onchange=()=>{
+  const id=gridId()
+  nd.disabled=!variable(id)
+  if(nd.disabled)nd.value=2
+  $('#dimNote').textContent=nd.disabled?'Функция двух переменных. Размерность фиксирована.':'От 2 до 12 переменных в прототипе.'
+  $('#gridFormula').innerHTML=(nd.disabled?'f(x, y)':'f(x₁, …, xₙ)')+' = '+gridFormula(id)
+  syncAxes()
+ }
+ nd.oninput=syncAxes
+ $('#per').oninput=estimate
+ ;['min','max','nodes'].forEach((key,j)=>$('#'+key).oninput=()=>{
+  for(const r of $('#per').children)r.querySelectorAll('input')[j].value=val(key)
+  estimate()
+ })
+ $('#gf').onchange()
 }
 function estimate(){
- let axes=[0,1].map(i=>['a','b','n'].map(k=>+val(k+i))),n=axes[0][2]*axes[1][2]
- $('#answer').innerHTML=''
- let ok=axes.every(([a,b,n])=>a<b&&n>=3&&Number.isInteger(n))
- $('#estimate').textContent=ok?n.toLocaleString('ru')+' узлов · '+(n*8/1e6).toFixed(3)+' МБ для массива значений'+(n>1e6?' · В прототипе доступно до 1 млн узлов':''):'Проверьте границы и количество узлов (от 3).'
- foot.querySelector('button').disabled=!ok||n>1e6
- return axes
+ gridResult=null
+ $('#answer').replaceChildren()
+ const n=+val('nd'),axes=Array.from($('#per').children,r=>Array.from(r.querySelectorAll('input'),el=>el.valueAsNumber))
+ const total=axes.reduce((p,a)=>p*a[2],1)
+ let msg=''
+ if(n!==axes.length||!Number.isInteger(n)||n<2||n>12)msg='Укажите целую размерность от 2 до 12.'
+ else if(axes.some(([a,b,m])=>!(a<b)||!Number.isFinite(b-a)||!Number.isSafeInteger(m)||m<3))msg='Для каждой оси задайте возрастающие границы и целое число узлов от 3.'
+ const box=$('#estimate')
+ if(msg)box.textContent=msg
+ else{
+  const size=total*8
+  const qty=x=>x>1e12?x.toExponential(3):x.toLocaleString('ru',{maximumFractionDigits:2})
+  box.innerHTML='<b>'+qty(total)+' узлов</b> · Массив значений займёт '+(size<1000?size+' Б':size<1e6?qty(size/1000)+' КБ':size<1e9?qty(size/1e6)+' МБ':qty(size/1e9)+' ГБ')
+  if(total>gridLimit){
+   let m=Math.floor(gridLimit**(1/n)+1e-10)
+   box.innerHTML+=' · Превышен лимит макета. '+btn('Установить по '+m+' узлов на ось',"$('#nodes').value="+m+";$('#nodes').oninput()",'link')
+  }
+ }
+ foot.querySelector('button').disabled=!!msg||total>gridLimit
+ return {axes,total}
+}
+function gridValue(id,p){
+ if(!variable(id))return gridFunctions[id](p[0],p[1])
+ let f=0
+ for(let j=0;j<p.length;j++){
+  const x=p[j]
+  switch(id){
+   case 2:f+=x*x;break
+   case 8:f+=x*x+10*(1-Math.cos(2*Math.PI*x));break
+   case 9:f+=(j+1)*x*x;break
+   case 10:f+=x**4;break
+   case 11:f+=(x*x-1)**2;break
+   case 12:f+=Math.abs(x);break
+   case 13:f+=10**(6*j/(p.length-1))*x*x;break
+  }
+ }
+ return f
 }
 function calculate(){
- let [[a,b,n],[d,e,m]]=estimate(),f=gridFunctions[libraryIds[+val('gf')]]
- let z=new Float64Array(n*m),best=Infinity,at=[],count=0,local=[],bad=0
- const pt=(i,j)=>[a+i*(b-a)/(n-1),d+j*(e-d)/(m-1)],fmt=p=>'('+p.map(x=>+x.toFixed(5)).join('; ')+')'
- for(let i=0;i<n;i++)for(let j=0;j<m;j++){let v=z[i*m+j]=f(...pt(i,j));if(v<best){best=v;at=pt(i,j);count=1}else if(v===best)count++}
- for(let i=1;i<n-1;i++)for(let j=1;j<m-1;j++){
- let k=i*m+j,min=true
- for(let h of [1,m,m-1,m+1]){if(z[k]>Math.min(z[k-h],z[k+h]))min=false;if(z[k]>(z[k-h]+z[k+h])/2+1e-9)bad++}
- if(min)local.push(fmt(pt(i,j)))
+ const {axes,total}=estimate()
+ if(foot.querySelector('button').disabled)return
+ const id=gridId(),n=axes.length,z=new Float64Array(total),strides=[],coords=[],p=new Float64Array(n)
+ let size=1
+ for(let j=n-1;j>=0;j--){
+  const [a,b,m]=axes[j]
+  strides[j]=size;size*=m
+  coords[j]=Float64Array.from({length:m},(_,i)=>i===m-1?b:a+(b-a)*(i/(m-1)))
  }
- $('#answer').innerHTML='<div class="panel"><h2>Минимум на сетке · '+Number(best.toPrecision(6))+'</h2><p>Один из лучших узлов '+fmt(at)+' · Всего '+count+'</p><div class="item">Внутренние кандидаты по 8 соседям · '+local.length+'　'+local.slice(0,5).join(' ')+'</div><p>'+(bad?'Нарушений условия выпуклости на соседних тройках · '+bad:'На проверенных точках нарушений выпуклости не обнаружено')+'</p></div>'
+ function point(k,out=Array(n)){
+  for(let j=0;j<n;j++)out[j]=coords[j][Math.floor(k/strides[j])%coords[j].length]
+  return out
+ }
+ let best=Infinity,at=0,count=0
+ for(let k=0;k<total;k++){
+  const v=z[k]=gridValue(id,point(k,p))
+  if(!Number.isFinite(v)){$('#answer').innerHTML='<p class="validation">Значение функции вне числового диапазона. Уменьшите границы.</p>';return}
+  if(v<best){best=v;at=k;count=1}else if(v===best)count++
+ }
+ // Для противоположных соседей достаточно одного положительного смещения.
+ let offsets=[0]
+ for(const s of strides)offsets=offsets.flatMap(h=>[h-s,h,h+s])
+ offsets=offsets.filter(h=>h>0)
+ let local=0,bad=0,examples=[]
+ nodes:for(let k=0;k<total;k++){
+  for(let j=0;j<n;j++){
+   const m=coords[j].length,i=Math.floor(k/strides[j])%m
+   if(!i||i===m-1)continue nodes
+  }
+  let minimum=true
+  for(const h of offsets){
+   const u=z[k-h],v=z[k+h]
+   if(z[k]>u||z[k]>v)minimum=false
+   if(z[k]>.5*u+.5*v+1e-9)bad++
+  }
+  if(minimum){local++;if(local<=5)examples.push('('+point(k).map(gridFmt).join('; ')+')')}
+ }
+ gridResult={id,z,point,at,best,n}
+ $('#answer').innerHTML='<section class="panel gridOutput">'+row('<h2>Значения в узлах сетки</h2>'+gap+btn('Скачать CSV','exportGrid()'),'wrap')+
+ '<div class="gridSummary"><div><small>Минимум на сетке</small><h2>'+gridFmt(best)+'</h2></div><div><small>Один из лучших узлов · всего '+count+'</small><p>('+point(at).map(gridFmt).join('; ')+')</p></div>'+btn('К минимуму','gridPage(Math.floor(gridResult.at/25),true)','link')+'</div>'+
+ '<details><summary>Локальные минимумы и выпуклость</summary><p>Внутренних кандидатов по всем соседям — '+local+'. '+examples.join(', ')+'</p><p>'+(bad?'Нарушений условия выпуклости на проверенных тройках — '+bad+'.':'На проверенных точках нарушений выпуклости не обнаружено.')+' Проверены соседние тройки с внутренним центром, допуск 10⁻⁹.</p></details>'+
+ '<div id="pagination"></div><div class="tableScroll"><table id="values"></table></div><small>На экране числа округлены до 10 значащих цифр. CSV содержит все узлы без дополнительного округления.</small></section>'
+ gridPage(0)
+ $('#answer').scrollIntoView({block:'start'})
+}
+function gridPage(page,focusBest=false){
+ const {id,n,z,point,best}=gridResult
+ const pages=Math.ceil(z.length/25)
+ page=Math.max(0,Math.min(pages-1,Math.floor(page)||0))
+ const a=page*25,b=Math.min(z.length,a+25)
+ $('#pagination').innerHTML=row('<small>'+ (a+1)+'–'+b+' из '+z.length+'</small>'+gap+btn('‹','gridPage('+(page-1)+')','','Назад')+'<label>Страница <input type="number" min="1" max="'+pages+'" value="'+(page+1)+'" onchange="gridPage(+this.value-1)"> из '+pages+'</label>'+btn('›','gridPage('+(page+1)+')','','Далее'),'wrap')
+ const buttons=$('#pagination').querySelectorAll('button')
+ buttons[0].disabled=!page;buttons[1].disabled=page===pages-1
+ let rows=''
+ for(let k=a;k<b;k++)rows+='<tr class="'+(z[k]===best?'gridBest':'')+'"><td>'+(k+1)+'</td>'+point(k).concat(z[k]).map(x=>'<td title="'+x+'">'+gridFmt(x)+'</td>').join('')+'</tr>'
+ $('#values').innerHTML='<thead><tr><th>№</th>'+Array.from({length:n},(_,i)=>'<th>'+axisLabel(i,id)+'</th>').join('')+'<th>f</th></tr></thead><tbody>'+rows+'</tbody>'
+ $('.tableScroll').scrollTop=0
+ if(focusBest)$('#values tbody tr.gridBest').scrollIntoView({block:'center'})
+}
+async function exportGrid(){
+ const {id,n,z,point}=gridResult,button=$('.gridOutput button')
+ button.disabled=true
+ const parts=['\uFEFF№;'+Array.from({length:n},(_,i)=>axisLabel(i,id)).join(';')+';f\r\n']
+ for(let k=0;k<z.length;k+=5000){
+  let chunk=''
+  for(let i=k;i<Math.min(k+5000,z.length);i++)chunk+=(i+1)+';'+point(i).concat(z[i]).join(';').replaceAll('.',',')+'\r\n'
+  parts.push(new Blob([chunk]))
+  button.textContent='Экспорт '+Math.min(100,Math.floor(100*(k+5000)/z.length))+' %'
+  await new Promise(resolve=>setTimeout(resolve,0))
+ }
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob(parts,{type:'text/csv;charset=utf-8'}))
+ a.download=funcs[id]+'_'+n+'D.csv';a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+ button.disabled=false;button.textContent='Скачать CSV'
 }
 render()
-

@@ -70,3 +70,30 @@ dialog{border:none;border-radius:16px;padding:26px;color:inherit;width:min(670px
 .params{display:flex;flex-wrap:wrap;gap:5px 12px;color:#495472;font-size:14px;margin:5px 0;overflow-wrap:anywhere}
 
 .taskGroup{cursor:pointer}.taskGroup:hover,.taskGroup:focus-within{border-color:#b9b3ed;background:#fafaff}
+
+.geoTop{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:24px;border-bottom:1px solid var(--line);padding-bottom:20px;margin-bottom:18px}
+.geometry label{font-size:14px;align-items:stretch;flex-direction:column;gap:5px}
+.geoTop label+label{margin-top:12px}
+.geoTop small{display:block;margin-top:5px}
+.mathBox{padding:18px;background:#f6f5ff;border:1px solid #e6e3fc;border-radius:12px;display:flex;flex-direction:column}
+.mathBox small{color:#5046c9;font-weight:600;margin:0}
+#gridFormula{font:italic 24px/1.65 Cambria,serif;text-align:center;margin:auto;overflow-wrap:anywhere}
+.sigma{display:inline-flex;flex-direction:column;vertical-align:middle;line-height:1.15;font-size:34px;font-style:normal}
+.sigma sup,.sigma sub{font-size:15px}
+.axisRow{display:grid;grid-template-columns:52px repeat(3,minmax(0,1fr));align-items:center;gap:14px;margin:12px 0}
+.geometry .note{margin-bottom:0}
+.gridSummary{display:flex;gap:22px;align-items:center;flex-wrap:wrap;margin:15px 0;padding:14px 18px;background:#f6f5ff;border-radius:9px}
+.gridSummary div:nth-child(2){flex:1;min-width:145px;overflow-wrap:anywhere}
+.gridSummary h2,.gridSummary p{color:#302888}
+#answer{scroll-margin:12px}
+#pagination{margin:18px 0 10px;font-size:14px}
+#pagination input{width:85px}
+.tableScroll{max-height:47vh;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-bottom:10px}
+#values{width:100%;border-spacing:0;text-align:right;font-size:14px;font-variant-numeric:tabular-nums}
+#values td,#values th{padding:9px 18px;border-bottom:1px solid #e6eaf1;white-space:nowrap}
+#values th{position:sticky;top:0;background:#eff2f8;color:#35435c}
+#values tr:hover{background:#f7f8fc}
+#values td:first-child,#values th:first-child{text-align:left;color:#64738b}
+#values td:last-child{font-weight:600}
+#values .gridBest{background:#edeaff;color:#3e32aa}
+@media(max-width:750px){.geoTop{grid-template-columns:1fr;gap:12px}.geometry .fields{display:grid;grid-template-columns:1fr}.axisRow{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.axisRow b{grid-column:1/-1}.axisRow label{font-size:12px}#gridFormula{font-size:20px}.mathBox{min-height:110px}.geometry,.gridOutput{padding:14px}}
