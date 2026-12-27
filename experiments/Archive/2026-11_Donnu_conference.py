@@ -20,7 +20,7 @@ LR = 1e-3
 BETAS_ADAM = (0.9, 0.999)
 MOMENTUM_NESTEROV = 0.9
 
-RESULTS_DIR = Path("results")
+RESULTS_DIR = Path("../results")
 RESULTS_DIR.mkdir(exist_ok=True)
 
 MAX_ITERS_MAP = {
