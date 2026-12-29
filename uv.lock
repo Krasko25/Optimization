@@ -1102,6 +1102,7 @@ dependencies = [
     { name = "lion-pytorch" },
     { name = "matplotlib" },
     { name = "numpy" },
+    { name = "psutil" },
     { name = "pyside6" },
     { name = "torch" },
 ]
@@ -1119,6 +1120,7 @@ requires-dist = [
     { name = "lion-pytorch", specifier = ">=0.2.5" },
     { name = "matplotlib", specifier = ">=3.11.2" },
     { name = "numpy", specifier = ">=2.5.4" },
+    { name = "psutil", specifier = ">=7.2.2" },
     { name = "pyside6", specifier = ">=6.12.1" },
     { name = "torch", specifier = ">=2.14.1" },
 ]
