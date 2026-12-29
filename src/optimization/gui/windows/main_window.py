@@ -296,7 +296,7 @@ class MainWindow(QMainWindow):
         left.addWidget(label("Целевая функция"))
         left.addWidget(self.function)
         self.dimension = QSpinBox()
-        self.dimension.setRange(2, 12)
+        self.dimension.setRange(2, 2_147_483_647)
         self.dimension.setButtonSymbols(QAbstractSpinBox.NoButtons)
         left.addSpacing(6)
         left.addWidget(label("Размерность"))
@@ -348,15 +348,8 @@ class MainWindow(QMainWindow):
         card.addWidget(self.toggle)
         self.axes = QWidget()
         self.axes.setObjectName("axes")
-        grid = QGridLayout(self.axes)
+        self.axis_grid = QGridLayout(self.axes)
         self.rows = []
-        for i in range(12):
-            widgets = [label(""), number(-5), number(5), number(101, True)]
-            self.rows.append(widgets)
-            for j, w in enumerate(widgets):
-                grid.addWidget(w, i, j)
-                if j:
-                    w.valueChanged.connect(self.estimate)
         card.addWidget(self.axes)
         self.axes.hide()
         self.toggle.toggled.connect(self.expand)
@@ -409,12 +402,30 @@ class MainWindow(QMainWindow):
     def configure(self):
         self.fn = FUNCTIONS[self.function.currentIndex()]
         self.dim_note.setText(
-            "Размерность фиксирована." if self.fn.fixed else "От 2 до 12 переменных."
+            "Размерность фиксирована." if self.fn.fixed else "От 2 переменных."
         )
         self.dimension.setEnabled(not self.fn.fixed)
         if self.fn.fixed:
             self.dimension.setValue(2)
         n = self.dimension.value()
+        # Даже минимальная сетка имеет 3**n узлов. Проверяем размерность
+        # до создания полей и вычисления потенциально огромных степеней.
+        if n >= available_ram().bit_length():
+            self.toggle.setEnabled(False)
+            self.axes.hide()
+            self.estimate()
+            return
+        self.toggle.setEnabled(True)
+        self.axes.setVisible(self.toggle.isChecked())
+        while len(self.rows) < n:
+            row = len(self.rows)
+            widgets = [label(""), number(self.common[0].value()),
+                       number(self.common[1].value()), number(self.common[2].value(), True)]
+            self.rows.append(widgets)
+            for column, widget in enumerate(widgets):
+                self.axis_grid.addWidget(widget, row, column)
+                if column:
+                    widget.valueChanged.connect(self.estimate)
         self.names = (
             ["x", "y"]
             if self.fn.fixed
@@ -443,6 +454,14 @@ class MainWindow(QMainWindow):
             self.estimate()
 
     def estimate(self):
+        if self.dimension.value() > len(self.rows):
+            self.bounds = []
+            self.run_button.setEnabled(False)
+            self.note.setText(
+                '<b style="color:#bf1527">Недостаточно ОЗУ даже для трёх узлов на каждой оси. '
+                'Уменьшите размерность.</b>'
+            )
+            return
         self.bounds = [
             tuple(w.value() for w in row[1:])
             for row in self.rows[: self.dimension.value()]
