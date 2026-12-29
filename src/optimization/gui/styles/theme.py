@@ -1,16 +1,16 @@
 """Визуальная тема настольного приложения."""
 
+import sys
+from pathlib import Path
+
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 
 def logo_icon():
-    svg = b"""<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40">
-    <rect width="40" height="40" rx="11" fill="#5147cd"/>
-    <g stroke="white" fill="none" transform="rotate(-35 20 20)" stroke-width="1.7">
-    <ellipse cx="20" cy="20" rx="16" ry="10"/><ellipse cx="20" cy="20" rx="11" ry="6.5"/>
-    <ellipse cx="20" cy="20" rx="5.5" ry="3"/></g></svg>"""
+    root = Path(sys._MEIPASS) if hasattr(sys, "_MEIPASS") else Path(__file__).resolve().parents[4]
+    svg = (root / "assets" / "icon.svg").read_bytes()
     image = QPixmap(148, 148)
     image.fill(Qt.transparent)
     with QPainter(image) as painter:

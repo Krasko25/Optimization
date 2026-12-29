@@ -1,3 +1,10 @@
+# Для сборки установщика
+.venv/
+build/
+dist/
+installer-output/
+Optimization.spec
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
