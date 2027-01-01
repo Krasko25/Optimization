@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QLayout,
     QMainWindow,
     QMessageBox,
     QProgressBar,
@@ -226,18 +227,23 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Optimization — Анализ геометрии")
-        self.resize(1200, 840)
-        self.setMinimumSize(820, 570)
+        # Qt reports the work area in logical pixels, excluding the taskbar.
+        area = self.screen().availableGeometry()
+        self.resize(min(1280, int(area.width() * .94)), min(940, area.height() - 64))
+        if area.height() < 850 or area.width() < 960:
+            self.setWindowState(Qt.WindowMaximized)
         self.setStyleSheet(STYLE)
         self.worker = None
         root = QWidget()
         self.setCentralWidget(root)
         layout = QVBoxLayout(root)
+        # Dynamic side margins must not lock the window to the previous screen width.
+        layout.setSizeConstraint(QLayout.SetNoConstraint)
+        self.setMinimumSize(680, 480)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         bar = panel(layout, "bar", True)
         bar.setContentsMargins(0, 0, 0, 0)
-        bar.parentWidget().setFixedHeight(74)
         self.brand = bar
         icon = logo_icon()
         self.setWindowIcon(icon)
@@ -260,7 +266,6 @@ class MainWindow(QMainWindow):
         active.setFocusPolicy(Qt.NoFocus)
         modes.addWidget(active)
         self.nav = panel(layout, "bar", True)
-        self.nav.parentWidget().setFixedHeight(49)
         self.nav.addWidget(label("Равномерная сетка", "tab"))
         self.nav.addStretch()
         self.pages = QStackedWidget()
@@ -274,13 +279,9 @@ class MainWindow(QMainWindow):
         self.form = form
         form.setContentsMargins(46, 24, 46, 16)
         form.setSpacing(5)
-        form.addWidget(
-            label("Вычисление значений функции на равномерной сетке", "muted")
-        )
-        form.addSpacing(15)
-        card = panel(form)
-        card.setContentsMargins(22, 20, 22, 20)
-        card.setSpacing(8)
+        self.intro = label("Вычисление значений функции на равномерной сетке", "muted")
+        form.addWidget(self.intro)
+        card = self.card = panel(form)
         top = QHBoxLayout()
         top.setSpacing(24)
         card.addLayout(top)
@@ -311,11 +312,10 @@ class MainWindow(QMainWindow):
         self.formula.setAlignment(Qt.AlignCenter)
         self.formula.setWordWrap(True)
         preview.addWidget(self.formula, 1)
-        card.addSpacing(12)
         line = label("", "divider")
+        self.divider = line
         line.setFixedHeight(1)
         card.addWidget(line)
-        card.addSpacing(10)
         card.addWidget(label("Границы по каждой переменной", "heading"))
         card.addWidget(
             label(
@@ -324,7 +324,6 @@ class MainWindow(QMainWindow):
             )
         )
         fields = QGridLayout()
-        card.addSpacing(6)
         fields.setHorizontalSpacing(14)
         card.addLayout(fields)
         self.common = [number(-5), number(5), number(101, True)]
@@ -338,7 +337,6 @@ class MainWindow(QMainWindow):
             fields.addWidget(w, 1, j)
             fields.setColumnStretch(j, 1)
             w.valueChanged.connect(partial(self.apply_all, j))
-        card.addSpacing(8)
         self.toggle = button("", style="toggle")
         self.expand_text = (
             "   Задать границы и число узлов отдельно для каждой переменной"
@@ -355,14 +353,12 @@ class MainWindow(QMainWindow):
         self.toggle.toggled.connect(self.expand)
         self.note = label("", "note")
         self.note.setWordWrap(True)
-        card.addSpacing(6)
         card.addWidget(self.note)
         form.addStretch()
         self.make_results()
         footer = panel(layout, "bar", True)
         self.footer = footer
         footer.parentWidget().setObjectName("footer")
-        footer.parentWidget().setFixedHeight(76)
         self.progress = GridProgressBar()
         self.progress.setRange(0, 100)
         self.progress.setTextVisible(False)
@@ -392,8 +388,24 @@ class MainWindow(QMainWindow):
         pad = max(round(self.width() * 0.04), (self.width() - 1230) // 2)
         for bar in (self.brand, self.nav, self.footer):
             bar.setContentsMargins(pad, 0, pad, 0)
-        self.form.setContentsMargins(pad, 24, pad, 16)
-        self.result_layout.setContentsMargins(pad, 20, pad, 16)
+        compact = self.height() < 800
+        self.brand.parentWidget().setFixedHeight(58 if compact else 74)
+        self.nav.parentWidget().setFixedHeight(35 if compact else 49)
+        self.footer.parentWidget().setFixedHeight(62 if compact else 76)
+        self.intro.setVisible(not compact)
+        self.divider.setVisible(not compact)
+        if self.height() < 650:
+            gap, spacing = 6, 5
+        elif compact:
+            gap, spacing = 14, 10
+        else:
+            gap, spacing = 16, 13
+        self.form.setSpacing(gap)
+        self.form.setContentsMargins(pad, gap, pad, gap)
+        self.card.setContentsMargins(20, gap, 20, gap)
+        self.card.setSpacing(spacing)
+        self.result_layout.setContentsMargins(pad, gap, pad, gap)
+        self.result_layout.setSpacing(gap)
 
     def expand(self, on):
         self.axes.setVisible(on)
@@ -496,6 +508,7 @@ class MainWindow(QMainWindow):
         bar = QHBoxLayout()
         box.addLayout(bar)
         self.heading = label("", "heading")
+        self.heading.setWordWrap(True)
         bar.addWidget(self.heading)
         bar.addStretch()
         bar.addWidget(button("К минимуму", self.jump))
