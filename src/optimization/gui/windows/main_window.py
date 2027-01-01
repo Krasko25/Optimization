@@ -229,9 +229,10 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Optimization — Анализ геометрии")
         # Qt reports the work area in logical pixels, excluding the taskbar.
         area = self.screen().availableGeometry()
-        self.resize(min(1280, int(area.width() * .94)), min(940, area.height() - 64))
-        if area.height() < 850 or area.width() < 960:
-            self.setWindowState(Qt.WindowMaximized)
+        height = min(880, area.height() - 56)
+        width = min(area.width() - 48, max(960, round(height * 1.25)))
+        self.resize(width, height)
+        self.move(area.center() - self.rect().center())
         self.setStyleSheet(STYLE)
         self.worker = None
         root = QWidget()
@@ -382,13 +383,21 @@ class MainWindow(QMainWindow):
         self.function.currentIndexChanged.connect(self.configure)
         self.dimension.valueChanged.connect(self.configure)
         self.configure()
+        self.pages.currentChanged.connect(self.update_layout)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        pad = max(round(self.width() * 0.04), (self.width() - 1230) // 2)
+        self.update_layout()
+
+    def update_layout(self):
+        compact = self.height() < 800
+        form_width = 880 if compact else 980
+        margin = round(self.width() * 0.04)
+        form_pad = max(margin, (self.width() - form_width) // 2)
+        result_pad = max(margin, (self.width() - 1230) // 2)
+        pad = result_pad if self.pages.currentIndex() else form_pad
         for bar in (self.brand, self.nav, self.footer):
             bar.setContentsMargins(pad, 0, pad, 0)
-        compact = self.height() < 800
         self.brand.parentWidget().setFixedHeight(58 if compact else 74)
         self.nav.parentWidget().setFixedHeight(35 if compact else 49)
         self.footer.parentWidget().setFixedHeight(62 if compact else 76)
@@ -401,10 +410,10 @@ class MainWindow(QMainWindow):
         else:
             gap, spacing = 16, 13
         self.form.setSpacing(gap)
-        self.form.setContentsMargins(pad, gap, pad, gap)
+        self.form.setContentsMargins(form_pad, gap, form_pad, gap)
         self.card.setContentsMargins(20, gap, 20, gap)
         self.card.setSpacing(spacing)
-        self.result_layout.setContentsMargins(pad, gap, pad, gap)
+        self.result_layout.setContentsMargins(result_pad, gap, result_pad, gap)
         self.result_layout.setSpacing(gap)
 
     def expand(self, on):
